@@ -11,9 +11,9 @@ Requirements: Windows, Marvelous Designer **2026.0.315** with Python plug-ins, P
 1. Install directly from GitHub (Git must be installed):
 
    ```powershell
-   uv tool install git+https://github.com/Laboon2501/MarvelousDesigner-MCP.git
+   uv tool install git+https://github.com/rutaqaq/MarvelousDesigner-MCP.git
    # Alternative, in an activated Python environment:
-   pip install git+https://github.com/Laboon2501/MarvelousDesigner-MCP.git
+   pip install git+https://github.com/rutaqaq/MarvelousDesigner-MCP.git
    ```
 
    Make the installed Scripts directory available on your MCP client's PATH. A local clone is only needed for development.
@@ -60,7 +60,7 @@ If a desktop client cannot find md-mcp, use the installed executable path report
 
 ## Features and architecture
 
-42 tools cover scene inspection, patterns, stable topology, whole-edge sewing, fabric/materials, OBJ avatars, simulation and mesh measurements, checkpoints, import/export, documentation search, runtime inspection and raw Python.
+58 tools cover scene inspection, patterns, stable topology, whole-edge sewing, fabric/materials, OBJ avatars, simulation and mesh measurements, checkpoints, import/export, documentation search, runtime inspection and raw Python.
 
 ```text
 Agent → MCP stdio → Marvelous Designer MCP Server
@@ -71,6 +71,14 @@ Agent → MCP stdio → Marvelous Designer MCP Server
 ```
 
 The mandatory bridge uses Windows SetTimer and nonblocking sockets. MD API calls execute serially on the GUI thread. The GUI responds between requests; synchronous API calls can pause it until completion. See [GUI_FREEZE_FIX.md](GUI_FREEZE_FIX.md).
+
+## Fitting tools
+
+Use `capture_md_view` for inline front/back, 2D and full-window previews and full-resolution files. `audit_garment_sewings` checks each annotated edge or span against the actual seam intervals. `batch_create_sewing` reports each pair and the new group indices. `import_obj_to_patterns` compares pattern UUIDs around UV tracing, including when MD returns false.
+
+`manage_avatars` handles replacement, collision and project-scoped accessory roles. `set_pattern_sim_state` and `isolate_simulate` control layer, mesh density and targeted draping. On MD 2026.0.315, supply the current freeze and activation values for isolation because these properties are write-only. Restore can change indices. New checkpoints archive unassigned fabrics alongside the ZPRJ.
+
+The authoring tools cover internal lines, structural edits, arrangement, body mapping, fabrics, construction details and downstream export. Mesh projection verifies local UV-to-pattern correspondence before returning millimetres. Simulation quality reports sampled seam gaps, per-pattern displacement and penetration estimates for closed collider components. Missing correspondence is reported explicitly. See the [tool contracts](src/marvelous_designer_mcp/fitting_schemas.json).
 
 ## Compatibility
 
@@ -123,7 +131,7 @@ Prefer checkpoints before destructive changes. **create_checkpoint may affect th
 
 ## Known limitations
 
-- Whole outer/internal straight/curved edge sewing is verified; partial/free sewing and sewing deletion are not exposed as verified operations.
+- Whole outer/internal straight/curved edge sewing is verified; partial sewing requires a runtime exposing AddSeamlinePairGroupPartial. Use a checkpoint to recover from a wrong seam.
 - pattern_arrangement controls arrangement parameters, **not a verified world-space transform** or Euler rotation. It replaces the pre-release pattern_placement name.
 - Stable point movement supports verified outer endpoints; arbitrary spline controls/internal points remain unverified. Re-query after STALE_REFERENCE.
 - Explicit OBJ avatar scale/axes/type=0 is verified; FBX/AVT avatar imports are unverified.

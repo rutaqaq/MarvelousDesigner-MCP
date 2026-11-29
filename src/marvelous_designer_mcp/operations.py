@@ -47,7 +47,7 @@ def file_evidence(path):
     return out
 
 
-def execute(code, operation_type, target_path=None, expected_effect=None, timeout=None, input_path=None):
+def execute(code, operation_type, target_path=None, expected_effect=None, timeout=None, input_path=None, semantic_status=False):
     operation_id=uuid.uuid4().hex
     record_path=STORE/(operation_id+'.json')
     receipt_path=STORE/(operation_id+'.receipt.json')
@@ -75,10 +75,19 @@ try:
     exec({code!r},globals())
 except BaseException:
     _receipt.update(status='FAILED',error=_ot.format_exc(),end_time=_oti.time())
+    try:
+        _receipt.update(scene_snapshot_after=_operation_scene())
+    except Exception:
+        _receipt['snapshot_error']=_ot.format_exc()
 else:
     _receipt.update(result=result,end_time=_oti.time())
     try:
         _receipt.update(scene_snapshot_after=_operation_scene(),status='SUCCEEDED')
+        if {semantic_status!r} and isinstance(result,dict):
+            _outcome=result.get('status','SUCCEEDED')
+            if _outcome not in ('SUCCEEDED','FAILED','PARTIAL_FAILURE','UNKNOWN'):
+                raise ValueError('Invalid semantic operation status')
+            _receipt['status']=_outcome
         _target={target_path!r}
         if _target and _oo.path.isfile(_target):
             _hash=_oh.sha256()
@@ -115,8 +124,8 @@ def reconcile(operation_id):
     status='UNKNOWN'
     evidence=file_evidence(meta['target_path']) if meta.get('target_path') else None
     if receipt and receipt.get('operation_id')==operation_id:
-        if receipt['status']=='FAILED':
-            status='FAILED'
+        if receipt['status'] in ('FAILED','PARTIAL_FAILURE'):
+            status=receipt['status']
         elif receipt['status']=='SUCCEEDED':
             status='SUCCEEDED'
             if evidence is not None:

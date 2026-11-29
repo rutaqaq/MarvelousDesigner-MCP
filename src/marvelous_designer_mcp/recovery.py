@@ -33,14 +33,15 @@ def create_checkpoint(label, execute, inspect_scene):
     cleanup(CHECKPOINTS)
     ident=uuid.uuid4().hex
     path=CHECKPOINTS/(ident+'.zprj')
-    before=inspect_scene()
+    before=inspect_scene(str(CHECKPOINTS/ident))
     if not before.get('ok'): return before
     result=execute(str(path))
     if not result.get('ok'):
         return result
     meta=dict(checkpoint_id=ident,label=label,path=str(path),created=time.time(),
         file=operations.file_evidence(path),operation_id=result['operation_id'],
-        scene_metadata=result['metadata']['receipt']['scene_snapshot_before'],verification_snapshot=before['result'])
+        scene_metadata=result['metadata']['receipt']['scene_snapshot_before'],
+        unused_fabric_assets=before['result'].pop('unused_fabric_assets', []), verification_snapshot=before['result'])
     operations.write_json(CHECKPOINTS/(ident+'.json'),meta)
     return dict(ok=True,result=meta)
 
@@ -56,6 +57,15 @@ def restore_checkpoint(ident, topology_source):
     # ImportZprjW explicitly supports dialog-free load options. No NewProject
     # call is required; this avoids an unsaved-changes prompt.
     scene_source=Path(__file__).with_name('agent_runtime.py').read_text(encoding='utf-8')
+    assets = []
+    for item in meta.get('unused_fabric_assets', []):
+        index = item['index']
+        if type(index) is not int or not 0 <= index < len(meta['verification_snapshot']['fabrics']):
+            raise ValueError('Invalid checkpoint fabric index')
+        asset = CHECKPOINTS / f'{ident}.unused-{index}.zfab'
+        if not asset.is_file() or hashlib.sha256(asset.read_bytes()).hexdigest() != item['sha256']:
+            raise ValueError(f'Checkpoint fabric {index} is missing or changed')
+        assets.append((index, str(asset)))
     code=f'''
 import import_api as _ci, ApiTypes as _ct, pattern_api as _cp, export_api as _ce, json as _cj
 _ns={{}}
@@ -74,9 +84,16 @@ _verify={{}}
 exec({scene_source!r},_verify)
 _actual=_verify['checkpoint_scene']()
 _expected_geometry={meta.get('verification_snapshot')!r}
+_restored_fabrics=[]
+if _expected_geometry and {bool(assets)!r}:
+    _restored_fabrics=_verify['restore_fabric_inventory'](_expected_geometry['fabrics'],_actual['fabrics'],{assets!r})
+    _actual=_verify['checkpoint_scene']()
+    for _scene in (_expected_geometry,_actual):
+        _scene['fabrics'].sort(key=lambda row: _cj.dumps(row,sort_keys=True))
 if _expected_geometry is not None and _cj.dumps(_actual,sort_keys=True)!=_cj.dumps(_expected_geometry,sort_keys=True):
-    raise RuntimeError('Checkpoint geometry/sewing/material/avatar readback differs; inspect before further edits')
-result=dict(verified=True,checkpoint_id={ident!r},scene=_after,verification_scope='Geometry, sewing ranges/directions, material colors, avatar names/properties')
+    _diff=[k for k in _expected_geometry if _actual.get(k)!=_expected_geometry[k]]
+    raise RuntimeError('Checkpoint readback differs in '+str(_diff)+'; inspect before further edits')
+result=dict(verified=True,checkpoint_id={ident!r},scene=_after,restored_fabrics=_restored_fabrics,verification_scope='Geometry, sewing ranges/directions, material colors, avatar names/properties')
 '''
     return operations.execute(code,'restore_checkpoint',expected_effect=meta['scene_metadata'])
 

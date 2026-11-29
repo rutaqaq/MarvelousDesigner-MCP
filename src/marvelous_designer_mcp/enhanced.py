@@ -276,7 +276,7 @@ def reconcile_operation(operation_id: str) -> dict:
 
 def create_checkpoint(label: str) -> dict:
     """Save a unique ZPRJ checkpoint. Retain latest 20; older than 7 days are cleaned on creation."""
-    return recovery.create_checkpoint(label,save_project,lambda:_agent_op('agent_runtime','checkpoint_scene'))
+    return recovery.create_checkpoint(label,save_project,lambda prefix:_agent_op('agent_runtime','checkpoint_scene',prefix))
 
 
 def restore_checkpoint(checkpoint_id: str) -> dict:

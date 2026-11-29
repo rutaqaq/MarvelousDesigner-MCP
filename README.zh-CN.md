@@ -11,9 +11,9 @@
 1. 从 GitHub 安装（需要已安装 Git）：
 
    ```powershell
-   uv tool install git+https://github.com/Laboon2501/MarvelousDesigner-MCP.git
+   uv tool install git+https://github.com/rutaqaq/MarvelousDesigner-MCP.git
    # 或在已激活的 Python 环境中使用 pip：
-   pip install git+https://github.com/Laboon2501/MarvelousDesigner-MCP.git
+   pip install git+https://github.com/rutaqaq/MarvelousDesigner-MCP.git
    ```
 
    确保安装环境的 Scripts 目录位于 MCP 客户端可见的 PATH 中。普通用户无需手动克隆源码。
@@ -79,7 +79,7 @@ Claude Code 项目的 `.mcp.json`，也可参考 [配置示例](examples/claude-
 
 ## 功能与架构
 
-目前提供 **42 个工具**，覆盖场景查询、纸样、稳定拓扑引用、整条边缝纫、面料与材质、OBJ 人台、模拟与网格测量、检查点、导入导出、官方文档搜索、运行时 API 查询及原始 Python 执行。
+目前提供 **58 个工具**，覆盖场景查询、纸样、稳定拓扑引用、整条边缝纫、面料与材质、OBJ 人台、模拟与网格测量、检查点、导入导出、官方文档搜索、运行时 API 查询及原始 Python 执行。
 
 ```text
 智能体 → MCP stdio → Marvelous Designer MCP Server
@@ -90,6 +90,20 @@ Claude Code 项目的 `.mcp.json`，也可参考 [配置示例](examples/claude-
 ```
 
 必需的 Python bridge 使用 Windows SetTimer 和非阻塞 socket。MD API 在 GUI 线程串行执行，请求之间界面可响应；同步模拟、导入、导出在执行期间仍可能使界面暂停。详见 [GUI Freeze 修复说明](GUI_FREEZE_FIX.md)。
+
+
+### 试穿工具
+
+| 工作 | 工具 | 回执与版本边界 |
+| --- | --- | --- |
+| 拍图、查漏缝 | `capture_md_view`、`audit_garment_sewings` | 支持正背面、当前 2D、完整窗口及内联预览。把边标为 `expected_seam`、`open` 或 `hem`，可核对区间、对侧及弧长差。 |
+| 批量缝合、UV 导入 | `batch_create_sewing`、`import_obj_to_patterns` | 每组返回结果和新增索引。MD 2026.0.315 可做整边缝合，子区间需要带 `AddSeamlinePairGroupPartial` 的运行时。OBJ 导入以 UUID 差集验收。 |
+| 分层和配件 | `manage_avatars`、`set_pattern_sim_state`、`isolate_simulate` | 支持按组切换碰撞、先加后删替换、冻结和粒子距。配件角色保存在服务端。2026.0.315 需要调用方提供原冻结状态，以及涉及的碰撞体原激活状态。 |
+| 制版和工艺 | `create_internal_shape`、`edit_pattern_structure`、`bind_arrangement_point`、`get_body_pattern_map`、`manage_fabrics`、`set_garment_details` | 通过运行时接口执行。缺少身体语义接口时返回排布原值和缝合连通组。翻法线、人体围度绑定和批量纽扣依赖对应版本的接口。 |
+| 3D 定位和质量检查 | `project_3d_to_2d_pattern`、`analyze_simulation_quality` | 投影结果包含毫米坐标和残差。质量估算使用 OBJ 顶点位移、缝边采样和闭合碰撞网格，报告无法测量的部分。 |
+| 交付 | `prepare_pipeline_export` | 支持 UV packing、姿态、烘焙、USD 和 Alembic。旧版可将单片缩放到 UDIM，跨片装箱需要对应的批量接口。 |
+
+新检查点会把未分配面料另存为 ZFAB，恢复时校验哈希并按需加载。恢复后重新读取面料索引。截图在当前 Windows 版本使用视口尺寸，标准视角会切换相机。可传 `initial_display` 临时调整显示项并恢复。字段、默认值和可选项见[工具规格](src/marvelous_designer_mcp/fitting_schemas.json)。
 
 ## 兼容性
 
