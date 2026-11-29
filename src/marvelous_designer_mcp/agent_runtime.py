@@ -9,7 +9,7 @@ class MaterialFace(IntEnum):
     SIDE=2
 
 
-def checkpoint_scene():
+def checkpoint_scene(fabric_prefix=None):
     import pattern_api as p, fabric_api as f, export_api as e, utility_api as u
     import tempfile,os,json
     fd,path=tempfile.mkstemp(suffix='.json')
@@ -40,9 +40,48 @@ def checkpoint_scene():
                 ends.append(dict(shape=shapes.get(end['ShapeID']),direction=end['Direction'],range=end['LengthParam']))
             pairs.append(ends)
         sewings.append(pairs)
-    return dict(patterns=patterns,sewings=sewings,avatars=e.GetAvatarNameListW(),
+    result = dict(patterns=patterns,sewings=sewings,avatars=e.GetAvatarNameListW(),
         avatar_properties=[u.GetAvatarProperties(i) for i in range(e.GetAvatarCount())],
         fabrics=[dict(name=f.GetFabricName(i),colors=[f.GetFabricPBRMaterialBaseColor(i,j) for j in [0,1,2]]) for i in range(f.GetFabricCount(False))])
+
+    if fabric_prefix is not None:
+        # On reload MD prunes fabrics that have no assigned pattern.
+        import hashlib
+        from pathlib import Path
+        used = {p.GetPatternPieceFabricIndex(i) for i in range(p.GetPatternCount())}
+        assets = []
+        for i in range(len(result['fabrics'])):
+            if i in used:
+                continue
+            path = Path(fabric_prefix + f'.unused-{i}.zfab')
+            returned = f.ExportZFabW(str(path), i)
+            if not returned or not path.is_file() or not path.stat().st_size:
+                raise RuntimeError(f'Could not preserve unused fabric {i} before checkpoint')
+            assets.append(dict(index=i, sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+        result['unused_fabric_assets'] = assets
+    return result
+
+
+def restore_fabric_inventory(expected, actual, assets):
+    """Re-add only missing, individually archived fabrics; accept harmless index shifts."""
+    import fabric_api as fabric
+    from collections import Counter
+    import json
+    def key(row):
+        return json.dumps(row, sort_keys=True)
+    remaining = Counter(map(key, expected)) - Counter(map(key, actual))
+    restored = []
+    for index, path in assets:
+        row = expected[index]
+        if remaining[key(row)]:
+            before = fabric.GetFabricCount(False)
+            new_index = fabric.AddFabricW(path)
+            if new_index != before or fabric.GetFabricCount(False) != before+1:
+                raise RuntimeError(f'Fabric {index} could not be restored from its ZFAB')
+            fabric.SetFabricName(new_index, row['name'])
+            restored.append(dict(original_index=index, current_index=new_index))
+            remaining[key(row)] -= 1
+    return restored
 
 
 def material(fabric_index, face, rgba=None):

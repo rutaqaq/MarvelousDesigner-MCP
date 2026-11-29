@@ -1,10 +1,10 @@
-from mcp.server.fastmcp import FastMCP
+from .fitting import FittingServer
 
 from . import bridge
 from .config import MD_HOST, MD_PORT
 
 from .tool_help import INSTRUCTIONS
-mcp = FastMCP("marvelous-designer", instructions=INSTRUCTIONS)
+mcp = FittingServer("marvelous-designer", instructions=INSTRUCTIONS)
 
 
 def _md_exec(code: str) -> dict:

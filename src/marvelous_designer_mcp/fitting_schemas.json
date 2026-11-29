@@ -1,0 +1,1288 @@
+{
+  "capture_md_view": {
+    "description": "Capture non-modal 3D standard views, 2D pattern window, or focused pattern views from Marvelous Designer without triggering blocking snapshot dialogs. Returns saved image paths and scene metadata. Does not mutate garment geometry. On MD 2026.0.315 standard views use viewport-sized thumbnails and switch the camera. Supply initial_display for temporary overlay changes.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "views": {
+          "type": "array",
+          "description": "List of views to capture. Standard 3D views map to ExportStdViewImage indices (front=2, back=8, left=6, right=4, front_right=1, front_left=3, top=5, bottom=0); current_3d uses ExportThumbnail3D; current_2d uses ExportThumbnail2D.",
+          "items": {
+            "type": "string",
+            "enum": [
+              "front",
+              "back",
+              "left",
+              "right",
+              "front_right",
+              "front_left",
+              "top",
+              "bottom",
+              "current_3d",
+              "current_2d",
+              "full_window"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "output_dir": {
+          "type": "string",
+          "description": "Absolute directory path where PNG/JPEG images will be written. Created if absent."
+        },
+        "filename_prefix": {
+          "type": "string",
+          "description": "Prefix for output filenames (e.g. 'hood_fix_after').",
+          "default": "md_view"
+        },
+        "width": {
+          "type": "integer",
+          "description": "Image width in pixels (applies to ExportStdViewImage).",
+          "minimum": 256,
+          "maximum": 4096,
+          "default": 1024
+        },
+        "height": {
+          "type": "integer",
+          "description": "Image height in pixels (applies to ExportStdViewImage).",
+          "minimum": 256,
+          "maximum": 4096,
+          "default": 1024
+        },
+        "fit_all_objects": {
+          "type": "boolean",
+          "description": "True to frame avatar + garment; false to frame garment patterns only.",
+          "default": true
+        },
+        "focus_pattern_indices": {
+          "type": "array",
+          "description": "Optional pattern indices to select/highlight before capture.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "hide_overlays": {
+          "type": "boolean",
+          "description": "Hide arrangement points, bounding volumes, and color overlays before capture, then restore.",
+          "default": true
+        },
+        "show_sewing_lines": {
+          "type": "boolean",
+          "description": "Whether sewing lines/notches should be visible during capture (useful for 2D/3D seam verification).",
+          "default": false
+        },
+        "rendering_style": {
+          "type": "string",
+          "description": "Optional 3D garment surface style override during capture.",
+          "enum": [
+            "keep_current",
+            "textured",
+            "thick_textured",
+            "monochrome",
+            "translucent",
+            "mesh"
+          ],
+          "default": "keep_current"
+        },
+        "return_images": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include inline JPEG previews in addition to the full-resolution files."
+        },
+        "initial_display": {
+          "type": "object",
+          "description": "Optional current 3D display flags for the temporary override on builds with write-only display APIs. Only supplied flags are changed and restored.",
+          "additionalProperties": false,
+          "properties": {
+            "seamlines": {
+              "type": "boolean"
+            },
+            "internal_lines": {
+              "type": "boolean"
+            },
+            "pins": {
+              "type": "boolean"
+            },
+            "baselines": {
+              "type": "boolean"
+            },
+            "freeze_color": {
+              "type": "boolean"
+            },
+            "strengthen_color": {
+              "type": "boolean"
+            },
+            "solidify_color": {
+              "type": "boolean"
+            },
+            "layer_color": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "required": [
+        "views",
+        "output_dir"
+      ]
+    }
+  },
+  "audit_garment_sewings": {
+    "description": "Audit per-edge sewing coverage, uncovered sub-intervals, seam direction alignment, length discrepancies, and garment connectivity groups. Combines MD native topology/stitch queries with server-side interval coverage calculation. Does not mutate garment geometry (optional pattern selection only).",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pattern_indices": {
+          "type": "array",
+          "description": "Target pattern indices to audit. Omit or pass empty array to audit all patterns in the scene.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "edge_expectations": {
+          "type": "array",
+          "description": "Optional role annotations for specific edges so intentional openings or hems are not flagged as missing seams.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "pattern_index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "line_index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "child_index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Omit for outer contour; set for internal shape index."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "expected_seam",
+                  "open",
+                  "hem"
+                ]
+              },
+              "expected_range": {
+                "type": "array",
+                "description": "Normalized [start, end] sub-interval in [0.0, 1.0]. Defaults to [0.0, 1.0].",
+                "items": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 1.0
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "required": [
+              "pattern_index",
+              "line_index",
+              "role"
+            ]
+          }
+        },
+        "length_diff_tolerance_pct": {
+          "type": "number",
+          "description": "Flag seams whose paired edge lengths differ by more than this percentage.",
+          "minimum": 0.0,
+          "maximum": 100.0,
+          "default": 5.0
+        },
+        "coverage_gap_tolerance": {
+          "type": "number",
+          "description": "Minimum uncovered normalized ratio on an expected_seam edge to report as a gap.",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "default": 0.02
+        },
+        "select_problem_patterns": {
+          "type": "boolean",
+          "description": "If true, select patterns with issues in MD so a subsequent capture_md_view highlights them.",
+          "default": false
+        }
+      },
+      "required": []
+    }
+  },
+  "batch_create_sewing": {
+    "description": "Create multiple whole-edge or partial-edge sewing pairs in a single call (outer-to-outer, outer-to-internal, internal-to-internal). Uses AddSeamlinePairGroup for [0,1] ranges and AddSeamlinePairGroupPartial for sub-ranges (explicitly validating result == 0). May mutate scene; recommend auto_checkpoint=true because MD has no sewing deletion API. A timed-out operation is UNKNOWN: call reconcile_operation before retry. The 2026.0.315 binding supports whole edges. A partial pair reports unsupported_api on that build.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sewings": {
+          "type": "array",
+          "description": "Ordered list of sewing pairs to create.",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "description": "Optional human-readable tag for reporting (e.g. 'pocket_L_bottom')."
+              },
+              "side_a": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "pattern_index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "child_index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Omit for outer contour; provide for internal shape index."
+                  },
+                  "line_index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "range": {
+                    "type": "array",
+                    "description": "Normalized [start, end] along the line in [0.0, 1.0] with start < end. Defaults to [0.0, 1.0].",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "direction": {
+                    "type": "boolean",
+                    "description": "True = forward, false = backward."
+                  }
+                },
+                "required": [
+                  "pattern_index",
+                  "line_index",
+                  "direction"
+                ]
+              },
+              "side_b": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "pattern_index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "child_index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "line_index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "range": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "direction": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "pattern_index",
+                  "line_index",
+                  "direction"
+                ]
+              }
+            },
+            "required": [
+              "side_a",
+              "side_b"
+            ]
+          }
+        },
+        "auto_checkpoint": {
+          "type": "boolean",
+          "description": "Automatically create a ZPRJ checkpoint before applying the batch.",
+          "default": true
+        },
+        "checkpoint_label": {
+          "type": "string",
+          "description": "Label used if auto_checkpoint is true.",
+          "default": "pre_batch_sewing"
+        },
+        "stop_on_error": {
+          "type": "boolean",
+          "description": "Stop processing remaining items on the first failure.",
+          "default": true
+        }
+      },
+      "required": [
+        "sewings"
+      ]
+    }
+  },
+  "import_obj_to_patterns": {
+    "description": "Import a UV-mapped OBJ mesh and trace its UV islands into 2D/3D Marvelous Designer garment patterns (bTrace2DPatternsUVMap=True). Verifies actual added patterns via before/after scene snapshots even when ImportOBJW returns false. A timed-out operation is UNKNOWN: call reconcile_operation before retry.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Absolute path to an existing .obj file with non-overlapping UVs."
+        },
+        "add_to_scene": {
+          "type": "boolean",
+          "description": "True to append patterns to existing garment (bAdd=True); false to replace current garment.",
+          "default": true
+        },
+        "scale": {
+          "type": "number",
+          "description": "Import scale factor (e.g. 1.0 for mm, 10.0 for cm, 1000.0 for meters).",
+          "exclusiveMinimum": 0.0,
+          "default": 1.0
+        },
+        "axis_x": {
+          "type": "integer",
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "default": 0
+        },
+        "axis_y": {
+          "type": "integer",
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "default": 1
+        },
+        "axis_z": {
+          "type": "integer",
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "default": 2
+        },
+        "invert_x": {
+          "type": "boolean",
+          "default": false
+        },
+        "invert_y": {
+          "type": "boolean",
+          "default": false
+        },
+        "invert_z": {
+          "type": "boolean",
+          "default": false
+        },
+        "auto_checkpoint": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  },
+  "manage_avatars": {
+    "description": "List, delete, configure collision/visibility, or replace avatars and static collision meshes (shoes, hats, glasses, bag inserts). Wraps DeleteAvatar with list[int] enforcement and returns full before/after avatar lists even on partial failure. A timed-out operation is UNKNOWN: call reconcile_operation before retry. set_metadata stores project-specific role/group/default_collision labels on the server.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "delete",
+            "set_collision",
+            "replace",
+            "set_metadata"
+          ],
+          "description": "Operation to perform on avatar/static collision entries."
+        },
+        "indices": {
+          "type": "array",
+          "description": "Required for 'delete' (must be non-empty list of 0-based avatar indices) or 'set_collision'.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1
+        },
+        "active": {
+          "type": "boolean",
+          "description": "For 'set_collision': enable (true) or disable (false) cloth collision on target avatars."
+        },
+        "skin_offset_mm": {
+          "type": "number",
+          "description": "For 'set_collision': optional collision skin offset in millimeters.",
+          "minimum": 0.0,
+          "maximum": 100.0
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "For 'set_collision': optional 3D viewport visibility toggle."
+        },
+        "replace_target_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For 'replace': existing avatar index to remove after importing the new OBJ."
+        },
+        "new_obj_path": {
+          "type": "string",
+          "description": "For 'replace': absolute path to the replacement OBJ file."
+        },
+        "import_scale": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "default": 1.0,
+          "description": "For 'replace': scale factor for ImportOBJW."
+        },
+        "auto_checkpoint": {
+          "type": "boolean",
+          "default": true
+        },
+        "metadata": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "Set persistent accessory labels for indices. A name must uniquely identify its avatar in the saved project.",
+          "properties": {
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "group": {
+              "type": "string",
+              "minLength": 1
+            },
+            "default_collision": {
+              "type": "boolean"
+            }
+          }
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For set_collision, target all uniquely named avatars carrying this group instead of indices."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    }
+  },
+  "set_pattern_sim_state": {
+    "description": "Batch read or update per-pattern simulation properties (layer, freeze, strengthen, lock, hide_3d, solidify, particle_distance_mm, mesh_type, collision_thickness_mm) and global solver switches (layer_based_collision, simulation_quality). A timed-out operation is UNKNOWN: call reconcile_operation before retry.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pattern_indices": {
+          "type": "array",
+          "description": "Target pattern indices. Omit or pass empty array when applying global solver settings only, or set apply_to_all_patterns=true.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "apply_to_all_patterns": {
+          "type": "boolean",
+          "description": "If true, apply per-pattern fields to every pattern in the scene.",
+          "default": false
+        },
+        "layer": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20,
+          "description": "Garment simulation layer (0=base/innermost, higher values=outer layers)."
+        },
+        "freeze": {
+          "type": "boolean"
+        },
+        "strengthen": {
+          "type": "boolean"
+        },
+        "lock": {
+          "type": "boolean"
+        },
+        "hide_3d": {
+          "type": "boolean"
+        },
+        "solidify": {
+          "type": "boolean"
+        },
+        "solidify_strengthen": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 100.0
+        },
+        "particle_distance_mm": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 100.0,
+          "description": "Mesh particle distance in mm (typical progression: 20.0 -> 10.0 -> 5.0)."
+        },
+        "mesh_type": {
+          "type": "string",
+          "enum": [
+            "Triangle",
+            "Quad"
+          ]
+        },
+        "collision_thickness_mm": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 50.0,
+          "description": "Additional Thickness - Collision in mm."
+        },
+        "layer_based_collision": {
+          "type": "boolean",
+          "description": "Global solver switch: SetSimulationLayerBasedCollisionDetection."
+        },
+        "simulation_quality": {
+          "type": "string",
+          "enum": [
+            "normal_cpu",
+            "animation_cpu",
+            "fitting_cpu",
+            "fast_gpu"
+          ],
+          "description": "Global solver preset mapped to SetSimulationQuality(quality, mode)."
+        }
+      },
+      "required": []
+    }
+  },
+  "isolate_simulate": {
+    "description": "Temporarily isolate a subset of patterns for targeted cloth simulation (e.g. fixing sock heels or collar drape): snapshots current freeze states and avatar collision switches, freezes all non-target patterns, disables specified static colliders, runs simulation steps, and restores prior states cleanly. A timed-out operation is UNKNOWN: call reconcile_operation before retry. Builds with write-only freeze or activation controls require explicit initial_frozen or initial_avatar_active baselines.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target_pattern_indices": {
+          "type": "array",
+          "description": "Pattern indices to unfreeze and simulate.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1
+        },
+        "steps": {
+          "type": "integer",
+          "description": "Number of simulation steps (=frames) to run.",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "disable_avatar_indices": {
+          "type": "array",
+          "description": "Optional static avatar/collider indices to temporarily deactivate during simulation (e.g. shoes while fixing socks).",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "default": []
+        },
+        "freeze_targets_after": {
+          "type": "boolean",
+          "description": "If true, leave target patterns frozen after simulation completes instead of restoring their pre-call freeze state.",
+          "default": false
+        },
+        "restore_disabled_avatars": {
+          "type": "boolean",
+          "description": "If true, reactivate avatars listed in disable_avatar_indices after simulation.",
+          "default": true
+        },
+        "auto_checkpoint": {
+          "type": "boolean",
+          "default": true
+        },
+        "initial_frozen": {
+          "type": "object",
+          "description": "Explicit index-to-boolean baseline for builds without a native state getter. Supply every affected index from the current scene.",
+          "patternProperties": {
+            "^(0|[1-9][0-9]*)$": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "initial_avatar_active": {
+          "type": "object",
+          "description": "Explicit index-to-boolean baseline for builds without a native state getter. Supply every affected index from the current scene.",
+          "patternProperties": {
+            "^(0|[1-9][0-9]*)$": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "target_pattern_indices",
+        "steps"
+      ]
+    }
+  },
+  "create_internal_shape": {
+    "description": "Create an internal line/polygon on a target pattern from 2D mm points or by offsetting an existing outline/internal line (CreateInternalShapeWithPoints / OffsetAsInternalLine / DistribueInternalLinesbetweenSegments). Returns before/after internal shape indices. A timed-out operation is UNKNOWN: call reconcile_operation before retry.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "from_points",
+            "offset_line",
+            "distribute_between_lines"
+          ],
+          "description": "Creation mode mapped to native MD PATTERN_API functions."
+        },
+        "pattern_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "points": {
+          "type": "array",
+          "description": "For 'from_points': list of [x_mm, y_mm, vertex_type] where type is 0=straight, 2=spline, 3=bezier.",
+          "minItems": 2,
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "is_closed": {
+          "type": "boolean",
+          "description": "For 'from_points': true to close polygon (connect last vertex to first).",
+          "default": false
+        },
+        "line_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For 'offset_line': source outline line index."
+        },
+        "line_indices": {
+          "type": "array",
+          "description": "For 'distribute_between_lines': two source line indices.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 1,
+          "description": "Number of internal lines to create for offset/distribute modes."
+        },
+        "distance_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "description": "For 'offset_line': offset distance in millimeters."
+        },
+        "reverse_direction": {
+          "type": "boolean",
+          "default": false
+        },
+        "extend_to_outline": {
+          "type": "boolean",
+          "default": true
+        },
+        "auto_checkpoint": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "mode",
+        "pattern_index"
+      ]
+    }
+  },
+  "edit_pattern_structure": {
+    "description": "Perform structural 2D pattern operations: symmetry clone (with/without sewing), centerline unfold, layer clone (under/over for lining or puffer shells), flip surface normals, rename, 2D move, grain direction, or copy. Returns before/after pattern diff. Geometry/count changes invalidate prior topology refs. A timed-out operation is UNKNOWN: call reconcile_operation before retry.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "symmetry",
+            "unfold",
+            "layer_clone",
+            "flip_normal",
+            "rename",
+            "move_2d",
+            "set_grain_direction",
+            "copy_move"
+          ]
+        },
+        "pattern_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Single target pattern index (used by all actions except batch flip_normal)."
+        },
+        "pattern_indices": {
+          "type": "array",
+          "description": "For 'flip_normal': batch list of 0-based pattern indices to flip.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1
+        },
+        "with_sewing": {
+          "type": "boolean",
+          "description": "For 'symmetry': link sewing symmetrically.",
+          "default": true
+        },
+        "line_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For 'unfold': centerline edge index."
+        },
+        "half_symmetry": {
+          "type": "boolean",
+          "description": "For 'unfold': keep symmetric editing link across centerline.",
+          "default": true
+        },
+        "under": {
+          "type": "boolean",
+          "description": "For 'layer_clone': true = clone underneath (inner lining), false = clone over (outer layer).",
+          "default": true
+        },
+        "offset_x_mm": {
+          "type": "number",
+          "description": "For 'layer_clone', 'move_2d', 'copy_move': 2D X offset in mm.",
+          "default": 200.0
+        },
+        "offset_y_mm": {
+          "type": "number",
+          "description": "For 'layer_clone', 'move_2d', 'copy_move': 2D Y offset in mm.",
+          "default": 0.0
+        },
+        "new_name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For 'rename': new pattern piece name."
+        },
+        "grain_degree": {
+          "type": "number",
+          "minimum": -360.0,
+          "maximum": 360.0,
+          "description": "For 'set_grain_direction': grainline angle in degrees."
+        },
+        "auto_checkpoint": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "action"
+      ]
+    }
+  },
+  "bind_arrangement_point": {
+    "description": "Query avatar arrangement points, bind patterns to specific body arrangement indices with Flat/Curved shape style and orientation, attach/detach pattern edges to avatar measures (Line Pin), or reset cloth arrangement. A timed-out operation is UNKNOWN: call reconcile_operation before retry.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list_points",
+            "bind",
+            "attach_measure",
+            "detach_measure",
+            "remove_all_pins",
+            "reset_arrangement"
+          ]
+        },
+        "bindings": {
+          "type": "array",
+          "description": "For 'bind': batch list of pattern-to-arrangement-point bindings.",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "pattern_index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "arrangement_index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "shape_style": {
+                "type": "string",
+                "enum": [
+                  "Flat",
+                  "Curved"
+                ],
+                "default": "Curved"
+              },
+              "orientation": {
+                "type": "integer",
+                "description": "Optional integer orientation index for SetArrangementOrientation."
+              }
+            },
+            "required": [
+              "pattern_index",
+              "arrangement_index"
+            ]
+          }
+        },
+        "pattern_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For 'attach_measure' / 'detach_measure'."
+        },
+        "line_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For 'attach_measure' / 'detach_measure': outline line index."
+        },
+        "avatar_measure_name": {
+          "type": "string",
+          "description": "For 'attach_measure' / 'detach_measure': avatar circumference/tape measure name."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    }
+  },
+  "get_body_pattern_map": {
+    "description": "Read semantic body-region mapping for all patterns (GetPatternOnBodyDetails: upperBody/lowerBody, semanticLabel, bodyRegion) and connected garment groups (GetPatternGroupsBySeamlineConnectivity) plus orphan patterns. Read-only; does not mutate the scene. On builds missing body labels, returns native arrangement data and seam-only connectivity.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "include_button_attachments": {
+          "type": "boolean",
+          "description": "Merge patterns joined by locked button-buttonhole pairs into the same garment group.",
+          "default": false
+        },
+        "include_components": {
+          "type": "boolean",
+          "description": "Include non-fabric components (buttons, zippers, graphics, trims) per garment group.",
+          "default": false
+        }
+      },
+      "required": []
+    }
+  },
+  "project_3d_to_2d_pattern": {
+    "description": "Project 3D world-space points onto a draped target pattern's 3D mesh and map them to 2D pattern-space coordinates (mm) via barycentric UV/ExportPatternJSON correspondence. Server-side geometry computation; read-only to MD scene.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pattern_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Target pattern index to project onto."
+        },
+        "points_3d": {
+          "type": "array",
+          "description": "Ordered 3D world points [x, y, z] in MD scene units (mm) to project onto the pattern surface.",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "max_residual_mm": {
+          "type": "number",
+          "minimum": 0.0,
+          "default": 15.0,
+          "description": "Warn if any 3D point's distance to the closest triangle exceeds this threshold."
+        }
+      },
+      "required": [
+        "pattern_index",
+        "points_3d"
+      ]
+    }
+  },
+  "analyze_simulation_quality": {
+    "description": "Evaluate per-pattern mesh displacement, seam gap distances, and estimated cloth-to-avatar penetration depth via server-side mesh geometry analysis (explicitly tagged source='mesh_estimate'). Optionally runs incremental simulation until displacement falls below a threshold or max_steps is reached. A timed-out operation is UNKNOWN: call reconcile_operation before retry. Estimates use matched OBJ topology and closed collider components. Open or unmapped meshes are reported separately.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "inspect_current",
+            "simulate_until_settled"
+          ],
+          "default": "inspect_current"
+        },
+        "pattern_indices": {
+          "type": "array",
+          "description": "Subset of pattern indices to analyze. Omit for all patterns.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "previous_snapshot_id": {
+          "type": "string",
+          "description": "For 'inspect_current': optional earlier snapshot ID for per-pattern displacement comparison."
+        },
+        "check_avatar_penetration": {
+          "type": "boolean",
+          "description": "Compute signed distance / penetration depth against active avatar/collider meshes.",
+          "default": true
+        },
+        "check_seam_gaps": {
+          "type": "boolean",
+          "description": "Measure 3D distance between paired seam edges to detect pulled/open seams.",
+          "default": true
+        },
+        "step_chunk": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 15,
+          "description": "For 'simulate_until_settled': steps per iteration."
+        },
+        "max_steps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "default": 120,
+          "description": "For 'simulate_until_settled': hard upper bound on total steps."
+        },
+        "displacement_threshold_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "default": 1.0,
+          "description": "For 'simulate_until_settled': stop early when 95th-percentile vertex displacement across target patterns drops below this value."
+        }
+      },
+      "required": []
+    }
+  },
+  "manage_fabrics": {
+    "description": "Import physical fabric presets (.zfab / .jfab / .sbsar), replace/delete/rename fabrics, assign texture maps (base/normal/roughness/metalness/displacement/opacity), and batch-assign fabrics to patterns. Returns before/after fabric diff. A timed-out operation is UNKNOWN: call reconcile_operation before retry.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "import",
+            "replace",
+            "delete",
+            "rename",
+            "set_textures",
+            "batch_assign"
+          ]
+        },
+        "file_path": {
+          "type": "string",
+          "description": "For 'import' / 'replace': absolute path to .zfab, .jfab, or .sbsar file."
+        },
+        "fabric_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Target fabric index for 'replace', 'delete', 'rename', 'set_textures', 'batch_assign'."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional name to set after import, or new name for 'rename'."
+        },
+        "material_face": {
+          "type": "string",
+          "enum": [
+            "FRONT",
+            "BACK",
+            "SIDE"
+          ],
+          "default": "FRONT",
+          "description": "For 'set_textures' or Substance face import. Note: editing BACK/SIDE unlinks FRONT inheritance."
+        },
+        "textures": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "For 'set_textures': absolute image paths (empty string removes existing map).",
+          "properties": {
+            "base_color": {
+              "type": "string"
+            },
+            "normal": {
+              "type": "string"
+            },
+            "roughness": {
+              "type": "string"
+            },
+            "metalness": {
+              "type": "string"
+            },
+            "displacement": {
+              "type": "string"
+            },
+            "opacity": {
+              "type": "string"
+            }
+          }
+        },
+        "pattern_indices": {
+          "type": "array",
+          "description": "For 'batch_assign' (or optional immediate assignment on 'import'): target pattern indices.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "action"
+      ]
+    }
+  },
+  "set_garment_details": {
+    "description": "Apply construction details to patterns and edges: elastic bands (waistbands/cuffs/socks), warp/weft shrinkage, seam taping, evenly distributed button/buttonhole pairs along plackets, and segment/seamline topstitching. A timed-out operation is UNKNOWN: call reconcile_operation before retry.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "detail_type": {
+          "type": "string",
+          "enum": [
+            "elastic",
+            "shrinkage",
+            "seam_taping",
+            "distribute_buttons",
+            "topstitch"
+          ]
+        },
+        "pattern_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "line_index": {
+          "type": "integer",
+          "minimum": -1,
+          "description": "Target outline line index (-1 applies to all lines for elastic/seam_taping)."
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "For 'elastic' / 'seam_taping'."
+        },
+        "elastic_strength": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 100.0
+        },
+        "elastic_ratio_pct": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 200,
+          "description": "Target length ratio percentage (e.g. 80 = shrink to 80% of edge length)."
+        },
+        "width_shrinkage_pct": {
+          "type": "number",
+          "minimum": 50.0,
+          "maximum": 200.0,
+          "description": "For 'shrinkage': horizontal shrinkage percentage (100 = neutral)."
+        },
+        "height_shrinkage_pct": {
+          "type": "number",
+          "minimum": 50.0,
+          "maximum": 200.0,
+          "description": "For 'shrinkage': vertical shrinkage percentage (100 = neutral)."
+        },
+        "seam_taping_width_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0.0
+        },
+        "button_config": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "For 'distribute_buttons' (maps to DistributeButtonPairsOnEdge).",
+          "properties": {
+            "button_pattern_index": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "button_line_index": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "buttonhole_pattern_index": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "buttonhole_line_index": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "edge_offset_mm": {
+              "type": "number",
+              "exclusiveMinimum": 0.0
+            },
+            "button_count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "start_margin_mm": {
+              "type": "number",
+              "minimum": 0.0
+            },
+            "end_margin_mm": {
+              "type": "number",
+              "minimum": 0.0
+            }
+          },
+          "required": [
+            "button_pattern_index",
+            "button_line_index",
+            "buttonhole_pattern_index",
+            "buttonhole_line_index",
+            "edge_offset_mm",
+            "button_count",
+            "start_margin_mm",
+            "end_margin_mm"
+          ]
+        },
+        "topstitch_style_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For 'topstitch': style index from GetTopstitchStyleList."
+        },
+        "seamline_group_index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "For 'topstitch': provide to stitch along a seamline group instead of a single pattern line."
+        }
+      },
+      "required": [
+        "detail_type"
+      ]
+    }
+  },
+  "prepare_pipeline_export": {
+    "description": "Prepare downstream DCC/game-engine delivery: auto-pack UVs or assign pattern groups to UDIM tiles, bake UV textures, import avatar pose, reset project, or export USD/Alembic. Verifies output files on disk. A timed-out operation is UNKNOWN: call reconcile_operation before retry.",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "uv_pack",
+            "move_to_udim",
+            "bake_uv_textures",
+            "import_pose",
+            "export_usd",
+            "export_alembic",
+            "new_project"
+          ]
+        },
+        "pattern_indices": {
+          "type": "array",
+          "description": "Target patterns for 'uv_pack' (omit for all) or 'move_to_udim'.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "uv_tile_x": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "uv_tile_y": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "padding": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 0.2,
+          "default": 0.005,
+          "description": "Normalized UV tile padding (0.001 = 1 unit)."
+        },
+        "allow_rotation": {
+          "type": "boolean",
+          "default": true
+        },
+        "fix_scale_ratio": {
+          "type": "boolean",
+          "default": true
+        },
+        "file_path": {
+          "type": "string",
+          "description": "Absolute input path for 'import_pose' (.pos) or output path for 'bake_uv_textures', 'export_usd', 'export_alembic'."
+        },
+        "pose_and_translation": {
+          "type": "boolean",
+          "default": true,
+          "description": "For 'import_pose': apply both pose and root translation."
+        },
+        "bottom_to_ground": {
+          "type": "boolean",
+          "default": true,
+          "description": "For 'import_pose': align avatar bottom to ground."
+        },
+        "export_options": {
+          "type": "object",
+          "description": "Explicit runtime fields for ImportExportOption / ExportUSDOption (inspect via inspect_md_api first)."
+        },
+        "auto_checkpoint": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "action"
+      ]
+    }
+  }
+}

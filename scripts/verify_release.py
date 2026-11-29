@@ -22,7 +22,7 @@ async def verify(executable, output, shutdown=False):
             initialized = await session.initialize()
             assert 'UNKNOWN' in initialized.instructions
             tools = (await session.list_tools()).tools
-            assert len(tools) == 42
+            assert len(tools) == 58
             names = {t.name for t in tools}
             assert 'pattern_arrangement' in names and 'pattern_placement' not in names
 
