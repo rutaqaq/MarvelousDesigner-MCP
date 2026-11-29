@@ -241,7 +241,7 @@ class FittingTests(unittest.TestCase):
             {"Sock": (garment, None, None)},
             meta,
             [0],
-            {"Mesh": (trimesh.util.concatenate([closed, open_face]), None, None)},
+            {"Mesh": (trimesh.util.concatenate([closed, closed.copy(), open_face]), None, None)},
         )
         self.assertAlmostEqual(metrics[0]["max_penetration_mm"], 5.0)
         self.assertIsNone(metrics[0]["colliding_avatar"])

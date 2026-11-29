@@ -140,6 +140,10 @@ def penetration(meshes, meta, ids, avatar_meshes):
     for name, (surface, _, _) in avatar_meshes.items():
         mesh = surface.copy()
         mesh.merge_vertices()
+        # MD may emit coincident faces for material layers. They otherwise turn
+        # watertight edges into non-manifold edges and split each face apart.
+        mesh.update_faces(mesh.unique_faces() & mesh.nondegenerate_faces())
+        mesh.remove_unreferenced_vertices()
         # MD may emit every avatar as "g Mesh". One open component must not
         # discard all of the closed components in that same OBJ group.
         parts = mesh.split(only_watertight=False, repair=False)
